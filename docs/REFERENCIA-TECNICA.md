@@ -2,7 +2,7 @@
 
 Para instalação, autorização, escolha de funções e diagnóstico de erros, siga o [README](../README.md). Esta página complementa o guia, sem repetir a sequência de configuração.
 
-O padrão atual é `gemini-3.8-flash`. O uso de geração estruturada e o envio real precisam ser confirmados na conta de destino. Na implantação documentada em 25/11/2026, o teste mínimo desse modelo ainda estava bloqueado por alta demanda (HTTP 503).
+O padrão atual é `gemini-3.8-flash`. O uso de geração estruturada e o envio real precisam ser confirmados na conta de destino. Em 27/11/2026, o usuário confirmou o fluxo completo após falhas transitórias e apresentou o briefing recebido no Gmail. A versão atual tenta novamente apenas a geração em HTTP 502/503/504, até quatro chamadas no total; a nova apresentação por tabelas ainda precisa de conferência no cliente Gmail.
 
 ## Arquitetura
 
@@ -47,7 +47,7 @@ Config.gs: configuração, segredos, cliente HTTP e journal
 - **Idempotência:** a busca é `in:inbox newer_than:1d -label:AssistenteIA/Processado`. A etiqueta é aplicada após as ações da thread. Um lock impede execuções simultâneas e um journal por thread permite reutilizar resultados concluídos após falhas parciais. Uma thread etiquetada permanece excluída mesmo se receber novas respostas; remova a etiqueta manualmente caso queira reanalisá-la.
 - **Falhas ambíguas:** antes de criar rascunho ou card, grava-se `pendente`. Se uma requisição falhar após chegar ao destino, não há repetição automática. Isso privilegia evitar duplicações; não oferece transação distribuída nem garantia de exatamente uma execução.
 - **Segurança:** nenhum segredo no código; propriedades acessíveis somente aos editores do projeto. Não registre tokens, corpos ou respostas completas. Todo conteúdo externo é tratado como não confiável no prompt. A saída é validada e o HTML é escapado. A IA nunca escolhe destinatário do briefing, quadro ou lista.
-- **Degradação controlada:** falhas de Agenda, Trello e Telegram são isoladas. Falhas de Gmail ou Gemini interrompem o fluxo principal. Não há repetição automática de POST. Avisos informam fontes indisponíveis e amostras incompletas.
+- **Degradação controlada:** falhas de Agenda, Trello e Telegram são isoladas. Falhas de Gmail ou Gemini interrompem o fluxo principal. Somente a geração Gemini repete HTTP 502/503/504, até quatro chamadas no total. POSTs de rascunhos, cards e notificações não são repetidos automaticamente. Avisos informam fontes indisponíveis e amostras incompletas.
 
 ### Compatibilidade dos escopos
 
@@ -112,6 +112,8 @@ Os testes usam apenas Node.js e mocks: validam rejeição de classificações pe
 - [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)
 
 Projeto preparado para publicação como `assistente-pessoal-workspace-ia`. A criação do repositório remoto e a conexão com contas são etapas de implantação do proprietário.
+
+
 
 
 

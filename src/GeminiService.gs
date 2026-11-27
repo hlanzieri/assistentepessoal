@@ -15,7 +15,7 @@ function schemaBriefing_() {
 function analisarComGemini_(c, contexto) {
   const modelo = (c.GEMINI_MODEL || CONFIG.MODELO).trim().replace(/^models\//, '');
   if (!/^[a-zA-Z0-9._-]+$/.test(modelo)) throw new Error('GEMINI_MODEL inválido: use somente o identificador do modelo.');
-  const resposta = httpJson_('Gemini', 'https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent', {
+  const resposta = chamarGeminiComRetentativa_('https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent', {
     method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': c.GEMINI_API_KEY },
     payload: JSON.stringify({
       systemInstruction: { parts: [{ text: 'Você é um assistente executivo. Responda em português. Tom: ' + TOM_DE_VOZ +
@@ -23,7 +23,10 @@ function analisarComGemini_(c, contexto) {
         ' Cruze agenda, tarefas e emails para escolher exatamente 3 prioridades distintas. Se faltarem demandas reais, recomende planejamento, revisão ou uma pausa sem inventar compromissos.' +
         ' Analise cada thread exatamente uma vez, preservando seu id. Classifique responder/informacao/ignorar. Apenas responder tem rascunho não vazio.' +
         ' Sugira card somente para demanda concreta ainda não representada nos cartões. Não crie tarefas para spam. Preencha título e descrição quando criar_card_trello=true.' +
-        ' Não invente prazos, fatos ou confirmações. Em agenda_preparo explique conflitos e preparo com base nos dados. Considere avisos de indisponibilidade e limites de amostragem.' }] },
+        ' Não invente prazos, fatos ou confirmações. Em agenda_preparo explique conflitos e preparo com base nos dados. Considere avisos de indisponibilidade e limites de amostragem.' +
+        ' Restrinja afirmações aos eventos e fontes consultados. Nunca afirme que não existem conflitos ou que o dia inteiro está livre.' +
+        ' Se a agenda estiver indisponível, diga que não foi possível verificá-la. Se não houver eventos, diga apenas que não foram encontrados compromissos nos eventos consultados.' +
+        ' Com dados limitados, sinalize que podem existir compromissos ou demandas fora da amostra. Não deduza prazos ausentes ou transforme sugestões em fatos.' }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify(contexto) }] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: schemaBriefing_(), maxOutputTokens: 16000 }
     })
@@ -35,6 +38,22 @@ function analisarComGemini_(c, contexto) {
   catch (_) { throw new Error('Gemini: JSON de saída inválido.'); }
   validarAnalise_(analise, contexto.emails);
   return analise;
+}
+
+/** Repete somente geração da IA em HTTP 502/503/504, antes das ações externas.
+ * Até quatro chamadas; esperas de 2, 4 e 8 segundos mais jitter.
+ * Não repete 429 (pode ser quota), falha de transporte ou erros de validação.
+ */
+function chamarGeminiComRetentativa_(url, options) {
+  for (let tentativa = 1; tentativa <= 4; tentativa++) {
+    try { return httpJson_('Gemini', url, options); }
+    catch (e) {
+      if (!/^Gemini: HTTP (502|503|504)(?:\s|$)/.test(e.message) || tentativa === 4) throw e;
+      const espera = 2000 * Math.pow(2, tentativa - 1) + Math.floor(Math.random() * 1000);
+      Logger.log('Gemini temporariamente indisponível. Tentativa ' + tentativa + '/4 falhou; aguardando ' + espera + ' ms.');
+      Utilities.sleep(espera);
+    }
+  }
 }
 
 /** Recusa ids inventados, omissões, duplicatas e campos inconsistentes. */

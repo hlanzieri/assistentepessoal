@@ -18,15 +18,15 @@ Separe uma conta Google com Gmail e Agenda, uma chave da API Gemini e, se quiser
 
 Use a mesma conta Google durante toda a configuração. O código está preparado, mas suas contas só ficam conectadas depois das autorizações e dos testes abaixo.
 
-### Situação da validação em 25/11/2026
+### Situação da validação em 27/11/2026
 
 | Etapa | Evidência obtida nesta implantação |
 | --- | --- |
 | Trello: autenticação e leitura | Confirmadas: quadros e listas retornados pela API |
 | Gemini: listagem de modelos | Confirmada; a listagem sozinha não garante que a geração seja permitida |
 | Gemini 2.5 Flash | API recusou geração para novo usuário com HTTP 404 e recomendou `gemini-3.8-flash` |
-| Gemini 3.8 Flash: geração mínima | Ainda não confirmada: o último teste retornou HTTP 503 por alta demanda |
-| Briefing completo, rascunhos e novos cards | Ainda não confirmados em execução real |
+| Gemini 3.8 Flash: geração | Confirmada no fluxo completo em 27/11, após falhas transitórias |
+| Briefing completo e Trello | Usuário confirmou funcionamento; print mostrou email recebido e link de card. Criação de rascunhos ainda sem evidência específica |
 | Acionador diário | Pendente de teste completo bem-sucedido |
 
 Os testes locais usam serviços simulados e não comprovam entrega no Gmail. A prévia acima é demonstrativa. Atualize este quadro quando os testes reais forem concluídos.
@@ -217,7 +217,7 @@ O modelo configurado pode não estar disponível para a chave ou para a versão 
 
 Se a mensagem do teste disser **“currently experiencing high demand”**, é uma indisponibilidade temporária do serviço, não evidência de chave inválida. Aguarde cerca de um minuto e repita **testarConexaoGemini**. Se persistir, aguarde mais e tente depois, sem executar em sequência rápida. O modelo aparecer na listagem ou retornar 503 ainda não confirma uma geração bem-sucedida.
 
-**O código atual não possui retentativas automáticas nem modelo alternativo automático.** Um 503 no fluxo principal interrompe aquela execução e nenhum briefing é enviado por ela. Corrigida a indisponibilidade, reexecute manualmente; falhas no Gemini acontecem antes das escritas deste fluxo. Não apague propriedades/etiquetas para resolver 503. Se já houver uma chave diária de briefing de execução anterior, confira seu estado antes de qualquer liberação. [Orientação oficial sobre erros transitórios](https://ai.google.dev/gemini-api/docs/troubleshooting).
+**Atualize GeminiService.gs:** o fluxo principal faz até quatro chamadas ao mesmo modelo em HTTP 502/503/504, com esperas de 2, 4 e 8 segundos mais pequena variação aleatória. Apenas a geração da IA é repetida, antes de criar rascunhos/cards. Não há troca automática de modelo. Se as quatro chamadas falharem, a execução é interrompida sem enviar o briefing. O teste isolado continua fazendo uma chamada. Erros 429, transporte, JSON ou validação não são repetidos; novas tentativas de geração podem consumir quota/tokens. Corrigida a indisponibilidade, reexecute manualmente; falhas no Gemini acontecem antes das escritas deste fluxo. Não apague propriedades/etiquetas para resolver 503. Se já houver uma chave diária de briefing de execução anterior, confira seu estado antes de qualquer liberação. [Orientação oficial sobre erros transitórios](https://ai.google.dev/gemini-api/docs/troubleshooting).
 
 ### Logs ainda mostram apenas “Google API: HTTP 403”
 
@@ -228,7 +228,7 @@ Atualize o conteúdo de `Config.gs` no editor com o arquivo atual deste reposit�
 | Configure GEMINI_API_KEY | Nome exato da propriedade, valor preenchido e salvo |
 | Gemini retorna 400/401/403 | Chave, restrições, acesso ao modelo e configuração do projeto |
 | HTTP 429 | Quota ou limite do serviço indicado no log |
-| Gemini HTTP 503 | Alta demanda: aguarde e repita o teste isolado; não há retentativa automática |
+| Gemini HTTP 503 | Alta demanda: fluxo principal tenta até quatro vezes; se persistir, aguarde e tente depois |
 | Falta userinfo.email | Atualize `oauthScopes` preservando `dependencies`, salve e autorize novamente |
 | Trello desativado | As quatro propriedades Trello precisam estar preenchidas |
 | Trello retorna 401/403 | Chave, token, validade e acesso ao quadro |
@@ -314,3 +314,12 @@ O primeiro comando executa testes locais com serviços simulados; o segundo rege
 - [Autorização Trello](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/)
 - [Acionadores instaláveis](https://developers.google.com/apps-script/guides/triggers/installable)
 
+
+
+## Ajustes de apresentação após o primeiro envio
+
+O renderer atual usa tabelas de apresentação, largura máxima de 680 px e estilos inline com fontes e espaçamentos explícitos para o Gmail. Diferencia agenda indisponível de consulta sem eventos. O prompt limita as afirmações aos dados consultados, sem garantir ausência de conflitos ou disponibilidade do dia inteiro.
+
+Para aplicar estes ajustes no projeto já instalado, substitua o conteúdo de **Main.gs** e **GeminiService.gs** pelos arquivos atuais e salve. Não altere credenciais, manifesto ou acionador. O próximo briefing usará o layout atualizado; o email já recebido não muda. A proteção de um briefing por dia continua ativa: não remova os registros apenas para testar o visual. Use o HTML demonstrativo ou aguarde o próximo envio.
+
+A prévia local é gerada com dados fictícios pelo renderer real. A aparência final da nova versão ainda precisa ser conferida no Gmail e no celular após a atualização.
