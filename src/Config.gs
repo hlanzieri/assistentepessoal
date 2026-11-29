@@ -3,7 +3,7 @@ const TOM_DE_VOZ = 'Português brasileiro, cordial, objetivo e profissional. Nã
 const CONFIG = Object.freeze({
   TIMEZONE: 'America/Sao_Paulo', MODELO: 'gemini-3.8-flash',
   LABEL: 'AssistenteIA/Processado', QUERY: 'in:inbox newer_than:1d -label:AssistenteIA/Processado',
-  MAX_THREADS: 15, MAX_CORPO: 5000, MAX_CARDS: 100, MAX_EVENTOS: 100
+  MAX_THREADS: 8, MAX_CORPO: 3000, MAX_CARDS: 100, MAX_EVENTOS: 100
 });
 
 /** @return {Object} Configuração privada; nunca registrar este objeto. */

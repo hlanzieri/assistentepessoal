@@ -59,26 +59,29 @@ context.UrlFetchApp.fetch = () => ({ getResponseCode: () => 403, getContentText:
 assert.throws(() => context.httpJson_('Gmail API', 'secret', {}), e =>
   e.message.includes('SERVICE_DISABLED') && !e.message.includes('SEGREDO_NAO_REGISTRAR'));
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'appsscript.json'), 'utf8'));
-let tentativas = 0;
-const esperas = [];
-context.Utilities.sleep = ms => esperas.push(ms);
-context.UrlFetchApp.fetch = () => ({
-  getResponseCode: () => ++tentativas < 3 ? 503 : 200,
-  getContentText: () => '{}'
-});
-context.chamarGeminiComRetentativa_('url', {});
-assert.equal(tentativas, 3);
-assert.equal(esperas.length, 2);
-assert.ok(esperas[0] >= 2000 && esperas[0] < 3000);
-tentativas = 0;
-context.UrlFetchApp.fetch = () => ({ getResponseCode: () => { tentativas++; return 503; }, getContentText: () => '{}' });
-assert.throws(() => context.chamarGeminiComRetentativa_('url', {}), /503/);
-assert.equal(tentativas, 4);
-tentativas = 0;
-context.UrlFetchApp.fetch = () => ({ getResponseCode: () => { tentativas++; return 400; }, getContentText: () => '{}' });
-assert.throws(() => context.chamarGeminiComRetentativa_('url', {}), /400/);
-assert.equal(tentativas, 1);
+const chamadasModelos = [];
+context.UrlFetchApp.fetch = (url, options) => {
+  assert.equal(options.timeoutSeconds, 45);
+  chamadasModelos.push(url);
+  return { getResponseCode: () => chamadasModelos.length === 1 ? 503 : 200, getContentText: () => '{}' };
+};
+context.chamarGeminiComAlternativas_({ GEMINI_MODEL: 'gemini-3.8-flash' }, {});
+assert.equal(chamadasModelos.length, 2);
+assert.ok(chamadasModelos[1].includes('gemini-3.1-flash-lite:generateContent'));
+assert.equal(context.obterModelosGemini_({ GEMINI_MODEL: 'x', GEMINI_FALLBACK_MODELS: '' }).length, 1);
+assert.throws(() => context.obterModelosGemini_({ GEMINI_MODEL: 'x', GEMINI_FALLBACK_MODELS: 'a,b,c' }), /máximo/);
+for (const status of [400, 401, 403, 429]) {
+  let chamadas = 0;
+  context.UrlFetchApp.fetch = () => { chamadas++; return { getResponseCode: () => status, getContentText: () => '{}' }; };
+  assert.throws(() => context.chamarGeminiComAlternativas_({}, {}));
+  assert.equal(chamadas, 1);
+}
+let transportes = 0;
+context.UrlFetchApp.fetch = () => { transportes++; throw Error('secret'); };
+assert.throws(() => context.chamarGeminiComAlternativas_({}, {}), /todos os modelos/);
+assert.equal(transportes, 2);
 assert.equal(manifest.oauthScopes.length, 5);
 assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'));
 assert.equal(manifest.runtimeVersion, 'V8');
 console.log('OK: sintaxe dos módulos e contratos de validação, journal, HTML, destinatário e integrações opcionais.');
+

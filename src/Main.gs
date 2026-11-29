@@ -1,5 +1,7 @@
 /** Orquestra uma execução serializada. Trigger instalável deve executar como o proprietário. */
 function executarAssistenteMatinal() {
+  const inicioExecucao = Date.now();
+  Logger.log('Assistente: início da execução.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) { Logger.log('Outra execução está em andamento.'); return; }
   try {
@@ -14,6 +16,7 @@ function executarAssistenteMatinal() {
       return;
     }
     const avisos = [];
+    Logger.log('Assistente: lendo Agenda e Trello.');
     let agenda = { eventos: [], indisponivel: true };
     try { agenda = lerAgendaHoje_(); } catch (e) { avisos.push('Agenda indisponível.'); Logger.log(e.message); }
     let trello = { cards: [], indisponivel: true };
@@ -22,13 +25,16 @@ function executarAssistenteMatinal() {
       try { trello = lerCardsAtivos_(c); validarListaTrello_(c); trelloPronto = true; }
       catch (e) { avisos.push('Trello indisponível; sugestões de tarefas precisam de revisão manual.'); Logger.log(e.message); }
     } else avisos.push('Trello desativado; sugestões de tarefas precisam de revisão manual.');
+    Logger.log('Assistente: lendo Gmail.');
     const lote = lerEmailsRecentes_();
     if (lote.limitado || agenda.limitado || trello.limitado) avisos.push('Amostragem limitada: consulte também as fontes originais.');
+    Logger.log('Assistente: fontes coletadas em ' + (Date.now() - inicioExecucao) + ' ms; ' + lote.emails.length + ' threads. Enviando ao Gemini.');
     const analise = analisarComGemini_(c, {
       data: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd'), fuso: CONFIG.TIMEZONE,
       agenda: agenda, trello: trello, avisos: avisos,
       emails: lote.emails.map(e => ({ id: e.id, assunto: e.assunto, remetente: e.remetente, corpo: e.corpo }))
     });
+    Logger.log('Assistente: análise validada; iniciando ações.');
     const label = lote.emails.length ? obterEtiqueta_() : null;
     const rascunhos = [], cards = [], informativos = [];
     analise.emails.forEach(item => {
@@ -53,6 +59,7 @@ function executarAssistenteMatinal() {
     const relatorio = { prioridades: analise.prioridades, preparo: analise.agenda_preparo, agenda: agenda,
       rascunhos: rascunhos, cards: cards, informativos: informativos, avisos: avisos };
     const texto = analise.prioridades.map((p, i) => (i + 1) + '. ' + p).join('\n') + '\n' + avisos.join('\n');
+    Logger.log('Assistente: enviando briefing após ' + (Date.now() - inicioExecucao) + ' ms.');
     acaoUnica_('briefing:' + dia, () => enviarBriefing_(gerarRelatorioHtml_(relatorio), texto, usuario));
     try { acaoUnica_('telegram:' + dia, () => enviarTelegram_(c, analise.prioridades, cards)); }
     catch (e) { Logger.log(e.message); }

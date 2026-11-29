@@ -217,7 +217,7 @@ O modelo configurado pode não estar disponível para a chave ou para a versão 
 
 Se a mensagem do teste disser **“currently experiencing high demand”**, é uma indisponibilidade temporária do serviço, não evidência de chave inválida. Aguarde cerca de um minuto e repita **testarConexaoGemini**. Se persistir, aguarde mais e tente depois, sem executar em sequência rápida. O modelo aparecer na listagem ou retornar 503 ainda não confirma uma geração bem-sucedida.
 
-**Atualize GeminiService.gs:** o fluxo principal faz até quatro chamadas ao mesmo modelo em HTTP 502/503/504, com esperas de 2, 4 e 8 segundos mais pequena variação aleatória. Apenas a geração da IA é repetida, antes de criar rascunhos/cards. Não há troca automática de modelo. Se as quatro chamadas falharem, a execução é interrompida sem enviar o briefing. O teste isolado continua fazendo uma chamada. Erros 429, transporte, JSON ou validação não são repetidos; novas tentativas de geração podem consumir quota/tokens. Corrigida a indisponibilidade, reexecute manualmente; falhas no Gemini acontecem antes das escritas deste fluxo. Não apague propriedades/etiquetas para resolver 503. Se já houver uma chave diária de briefing de execução anterior, confira seu estado antes de qualquer liberação. [Orientação oficial sobre erros transitórios](https://ai.google.dev/gemini-api/docs/troubleshooting).
+**Atualize GeminiService.gs:** o fluxo principal faz até três chamadas por modelos distintos ao mesmo modelo em HTTP 502/503/504, com limite de 45 segundos por chamada e esperas de 2, 4 e 8 segundos mais pequena variação aleatória. Há verificação de orçamento de geração antes de iniciar cada tentativa. Apenas a geração da IA é repetida, antes de criar rascunhos/cards. A versão atual troca de modelo conforme a seção de alternativas. Se todos os modelos falharem, a execução é interrompida sem enviar o briefing. O teste isolado continua fazendo uma chamada. Erros 429, transporte, JSON ou validação não são repetidos; novas tentativas de geração podem consumir quota/tokens. Corrigida a indisponibilidade, reexecute manualmente; falhas no Gemini acontecem antes das escritas deste fluxo. Não apague propriedades/etiquetas para resolver 503. Se já houver uma chave diária de briefing de execução anterior, confira seu estado antes de qualquer liberação. [Orientação oficial sobre erros transitórios](https://ai.google.dev/gemini-api/docs/troubleshooting).
 
 ### Logs ainda mostram apenas “Google API: HTTP 403”
 
@@ -228,7 +228,7 @@ Atualize o conteúdo de `Config.gs` no editor com o arquivo atual deste reposit�
 | Configure GEMINI_API_KEY | Nome exato da propriedade, valor preenchido e salvo |
 | Gemini retorna 400/401/403 | Chave, restrições, acesso ao modelo e configuração do projeto |
 | HTTP 429 | Quota ou limite do serviço indicado no log |
-| Gemini HTTP 503 | Alta demanda: fluxo principal tenta até quatro vezes; se persistir, aguarde e tente depois |
+| Gemini HTTP 503 | Alta demanda: fluxo principal tenta modelos alternativos; se persistir, aguarde e tente depois |
 | Falta userinfo.email | Atualize `oauthScopes` preservando `dependencies`, salve e autorize novamente |
 | Trello desativado | As quatro propriedades Trello precisam estar preenchidas |
 | Trello retorna 401/403 | Chave, token, validade e acesso ao quadro |
@@ -272,7 +272,7 @@ Briefing HTML --> seu Gmail
 - **Segredos:** ficam nas Propriedades do script; editores do projeto podem acessá-las.
 - **Trello opcional:** falhas não bloqueiam o briefing; tarefas sugeridas podem precisar de criação manual.
 - **Privacidade:** textos de emails, dados de agenda e metadados dos cards são enviados ao Gemini. Cards novos recebem descrição e link da conversa. Revise as regras da sua organização antes de usar dados reais.
-- **Limites:** até 15 threads, 100 eventos e 100 cards. A triagem usa a última mensagem recebida de cada thread nas últimas 24h, em texto simples e sem anexos. Threads etiquetadas ficam excluídas mesmo após novas respostas. Ativar Trello depois não recupera automaticamente tarefas já processadas.
+- **Limites:** até 8 threads, 100 eventos e 100 cards. A triagem usa a última mensagem recebida de cada thread nas últimas 24h, em texto simples e sem anexos. Threads etiquetadas ficam excluídas mesmo após novas respostas. Ativar Trello depois não recupera automaticamente tarefas já processadas.
 
 O manifesto usa cinco escopos: `gmail.modify`, `calendar.readonly`, `script.external_request`, `script.send_mail` e `userinfo.email`. Este último permite obter o endereço do próprio usuário com `Session.getActiveUser().getEmail()`. Ao atualizar o manifesto de um projeto existente, salve e execute manualmente `executarAssistenteMatinal` para conceder a nova permissão. O método `thread.createDraftReply(...)` é um adaptador sobre Gmail REST; a classe GmailApp nativa exige um escopo mais amplo.
 
@@ -323,3 +323,31 @@ O renderer atual usa tabelas de apresentação, largura máxima de 680 px e esti
 Para aplicar estes ajustes no projeto já instalado, substitua o conteúdo de **Main.gs** e **GeminiService.gs** pelos arquivos atuais e salve. Não altere credenciais, manifesto ou acionador. O próximo briefing usará o layout atualizado; o email já recebido não muda. A proteção de um briefing por dia continua ativa: não remova os registros apenas para testar o visual. Use o HTML demonstrativo ou aguarde o próximo envio.
 
 A prévia local é gerada com dados fictícios pelo renderer real. A aparência final da nova versão ainda precisa ser conferida no Gmail e no celular após a atualização.
+
+## Acionador atingiu o limite de seis minutos
+
+O agendamento pode estar correto mesmo quando a execução falha por tempo limite. Em 28 e 29/11/2026, as execuções agendadas iniciaram às 08:59 e atingiram aproximadamente 360 segundos; o registro disponível indicou falha transitória do Gemini antes do encerramento. Isso não identifica sozinho toda a duração restante da execução.
+
+Atualize **Config.gs**, **GeminiService.gs** e **Main.gs** no editor. A versão atual limita a espera de cada chamada Gemini a 45 segundos, faz uma chamada por modelo, até três modelos configurados e registra início de cada etapa. Falhas de transporte podem levar ao próximo modelo, mas não repetem ações no Gmail/Trello. O lote foi reduzido a 8 threads com até 3000 caracteres de corpo cada; a saída tem limite de 8000 tokens. Se a resposta vier truncada, a validação interrompe o fluxo antes das ações.
+
+Uma alternativa para teste é definir GEMINI_MODEL como `gemini-3.1-flash-lite` nas propriedades. Não há garantia de disponibilidade ou tempo de resposta dos modelos. Após atualizar os arquivos, execute manualmente o fluxo e confira a duração e os avisos antes do próximo agendamento. O acionador existente não precisa ser recriado. Não remova registros pendentes sem conferir os destinos.
+
+O limite de chamada reduz o risco de ficar preso no Gemini, mas não garante que toda a execução termine no prazo: outras APIs também consomem tempo. Os novos logs permitem localizar a etapa lenta. Essa correção foi testada localmente com mocks; o próximo teste na conta real ainda é necessário.
+
+
+## Modelos alternativos automáticos
+
+Atualize **GeminiService.gs** no Apps Script com a versão deste repositório. Nas Propriedades do script, use por exemplo:
+
+| Propriedade | Valor |
+| --- | --- |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.8-flash` |
+
+O fluxo completo envia a solicitação real ao primeiro modelo. Se receber HTTP 404/502/503/504 ou falha de transporte, envia o mesmo contexto e schema ao próximo. Não faz um teste simples antes: sucesso no teste mínimo não garante sucesso no briefing. Apenas IDs explicitamente configurados são usados, nunca todo o catálogo de modelos.
+
+Sem a propriedade de alternativas, a lista padrão usa `gemini-3.1-flash-lite` e `gemini-3.8-flash`, removendo duplicatas com o principal. Para desativar, defina `GEMINI_FALLBACK_MODELS` com valor vazio. Aceita até três modelos distintos no total, separados por vírgula; selecione modelos de texto com Structured Outputs. Os dois modelos padrão já foram listados na conta durante a implantação, mas podem ficar indisponíveis simultaneamente.
+
+Há uma chamada por modelo, com limite de 45 segundos e verificação de orçamento antes de iniciar a próxima. HTTP 400/401/403/429, resposta bloqueada, incompleta, JSON inválido ou validação inconsistente interrompem o fluxo sem trocar de modelo. Nenhum rascunho/card é criado antes da análise validada. Somente o fluxo completo usa alternativas; `testarConexaoGemini` continua testando apenas o modelo principal.
+
+As chamadas podem consumir tokens/quota, inclusive em resultados remotos incertos, e os modelos podem ter preços diferentes. Não há garantia de entrega se todos falharem. Para aplicar e testar, salve o arquivo atualizado e execute `executarAssistenteMatinal`; os logs mostram cada modelo tentado. Não é necessário recriar o acionador.
